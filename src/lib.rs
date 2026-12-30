@@ -5143,7 +5143,7 @@ pub(crate) async fn handle_relay_pair(
         peer_token,
         max_bytes_grant,
         ticket_max_kbps,
-        Duration::from_secs(90),
+        Duration::from_secs(30),
         Duration::from_millis(CONTROLLER_HOST_JOIN_TIMEOUT_MS),
     )
     .await;
