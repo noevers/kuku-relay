@@ -1,0 +1,63 @@
+name: Build Relay (self-hosted)
+
+on:
+  push:
+    branches: [selfhosted/main]
+    paths:
+      - "src/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "build.rs"
+      - ".github/workflows/selfhosted-relay.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build relay (release)
+        run: cargo build --release --locked
+
+      - name: Package artifact
+        run: |
+          set -euo pipefail
+          VER="$(cat VERSION 2>/dev/null || echo dev)"
+          mkdir -p out
+          cp target/release/kuku-relay "out/kuku-relay-linux-x86_64-${VER}"
+          sha256sum "out/kuku-relay-linux-x86_64-${VER}" > "out/kuku-relay-linux-x86_64-${VER}.sha256"
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kuku-relay-linux-x86_64
+          path: out/*
+
+  docker-image:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build container image (no push)
+        run: docker build -t kuku-relay:selfhosted .
+
+      - name: Smoke test image
+        run: |
+          set -euo pipefail
+          docker run -d --name relay-test -p 17691:17690 \
+            -e RELAY_MODE=self-hosted -e KUKU_RELAY_KEY=kuku_testkey_123456 \
+            kuku-relay:selfhosted
+          sleep 3
+          curl -fsS http://127.0.0.1:17691/healthz
+          docker rm -f relay-test
